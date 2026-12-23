@@ -3,14 +3,14 @@ WORKDIR /app
 
 RUN apk add --no-cache libc6-compat openssl
 
-COPY package.json package-lock.json* ./
+COPY frontend/package.json frontend/package-lock.json* ./frontend/
+WORKDIR /app/frontend
 RUN npm ci
 
-COPY backend/prisma ./backend/prisma
-COPY backend/worker ./backend/worker
-COPY frontend ./frontend
+COPY backend /app/backend
+COPY frontend /app/frontend
 
-RUN npx prisma generate --schema=backend/prisma/schema.prisma
+RUN npm run db:generate
 RUN npm run build
 
 EXPOSE 3000
