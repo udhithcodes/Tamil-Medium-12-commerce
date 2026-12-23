@@ -6,8 +6,11 @@ RUN apk add --no-cache libc6-compat openssl
 COPY package.json package-lock.json* ./
 RUN npm ci
 
-COPY . .
-RUN npx prisma generate
+COPY backend/prisma ./backend/prisma
+COPY backend/worker ./backend/worker
+COPY frontend ./frontend
+
+RUN npx prisma generate --schema=backend/prisma/schema.prisma
 RUN npm run build
 
 EXPOSE 3000

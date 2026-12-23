@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
   serverExternalPackages: ["@node-rs/argon2", "pdf-parse", "bullmq", "ioredis"],
+  outputFileTracingRoot: path.join(__dirname, ".."),
   images: {
     unoptimized: true,
   },

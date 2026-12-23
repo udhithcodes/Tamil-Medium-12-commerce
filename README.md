@@ -4,64 +4,86 @@ An AI-powered bilingual (Tamil & English) educational platform where students up
 
 Initially seeded for **Tamil Nadu State Board Class 12** (Tamil, English, Commerce, Accountancy, History, Mathematics) in both **English** and **Tamil** mediums, and architected to support any board, standard, college course, or competitive exam.
 
+## Repository Structure
+
+The repository is divided into two clear sections:
+
+```text
+├── frontend/                   # Next.js 15 App Router web app & tests
+│   ├── src/app/                # Pages & API route handlers
+│   ├── src/components/         # Design system & reusable UI components
+│   ├── src/lib/                # Auth, AI, RAG, Bamini decoder, PDF pipeline, scoring, analytics
+│   ├── src/middleware.ts       # Security headers
+│   ├── tests/                  # Vitest unit & Playwright E2E tests
+│   └── Dockerfile
+├── backend/                    # Backend services, database & background worker
+│   ├── main.py                 # FastAPI PDF & OCR microservice (PyMuPDF + Tesseract tam+eng)
+│   ├── requirements.txt
+│   ├── Dockerfile
+│   ├── prisma/                 # PostgreSQL + pgvector schema, migrations & seed script
+│   │   ├── schema.prisma
+│   │   ├── migrations/
+│   │   └── seed.ts
+│   └── worker/                 # BullMQ + Redis background job worker
+│       └── index.ts
+├── docker-compose.yml          # Runs frontend, backend, worker, postgres, redis, minio
+├── package.json                # Root scripts (dev:frontend, dev:backend, worker, db:*, test)
+├── .env.example
+└── .gitignore
+```
+
 ## Architecture
 
-- **Frontend & API**: Next.js 15 (App Router), TypeScript (`strict: true`), Tailwind CSS v4, Lucide Icons, `Noto Sans Tamil` + `Plus Jakarta Sans`.
-- **Database**: PostgreSQL + `pgvector` + Prisma ORM (`prisma/schema.prisma`).
-- **Authentication & Privacy**: Argon2id (`@node-rs/argon2`) password hashing, HTTP-only signed JWT sessions (`jose`), Google OAuth2 flow, under-18 verifiable parental consent gate, audit logging, and permanent account/data deletion.
-- **Background Jobs**: BullMQ + Redis (`worker/index.ts`) with in-process fallback when Redis is unavailable locally.
-- **Document Processing & OCR**: Node `pdf-parse` + optional FastAPI PyMuPDF/Tesseract OCR microservice (`backend/main.py`), scanned-page detection, legacy Tamil font detection (Bamini/TSCII), semantic chunking with page citations, and `pgvector` embeddings.
-- **Storage**: Private S3-compatible storage (MinIO/AWS S3/R2) with short-lived presigned URLs, plus private local filesystem fallback (`./storage/private`).
-- **AI Layer**: Provider-independent adapter (`src/lib/ai/provider.ts`) supporting OpenAI-compatible, Google Gemini, Anthropic, and `mock` (for tests). All AI outputs are validated with Zod schemas and document text is wrapped as untrusted data to defend against prompt injection.
+- **Frontend (`frontend/`)**: Next.js 15 (App Router), TypeScript (`strict: true`), Tailwind CSS v4, Lucide Icons, `Noto Sans Tamil` + `Plus Jakarta Sans`.
+- **Backend (`backend/`)**:
+  - **FastAPI PDF & OCR Service**: PyMuPDF + Tesseract OCR (`tam+eng`) on port `8000`.
+  - **Database**: PostgreSQL + `pgvector` + Prisma ORM (`backend/prisma/schema.prisma`).
+  - **Background Worker**: BullMQ + Redis (`backend/worker/index.ts`).
+- **Authentication & Privacy**: Argon2id password hashing, HTTP-only JWT sessions, Google OAuth2 flow, under-18 verifiable parental consent gate, audit logging, and permanent account deletion.
+- **Tamil Support**: Deterministic legacy **Bamini → Unicode Tamil** decoding (`frontend/src/lib/documents/tamil-font.ts`) plus Unicode Tamil chapter boundary detection and printable PDF export.
+- **AI Layer**: Provider-independent adapter supporting Google Gemini, OpenAI-compatible, Anthropic, and `mock` (for tests), with Zod schema validation and prompt-injection protection.
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` and configure:
+Copy `.env.example` to `.env` (symlinked into `frontend/.env` for Next.js) and configure:
 
 - `DATABASE_URL`: PostgreSQL connection string (with `pgvector` enabled).
 - `REDIS_URL`: Redis connection string for BullMQ.
 - `SESSION_SECRET`: 64-char random hex secret (`openssl rand -hex 32`).
 - `APP_URL`: Public URL of the app (e.g. `http://localhost:3000`).
 - `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: Optional Google OAuth credentials.
-- `AI_PROVIDER`: `openai` | `gemini` | `anthropic` | `mock`.
+- `AI_PROVIDER`: `gemini` | `openai` | `anthropic` | `mock`.
 - `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, `AI_EMBEDDING_MODEL`, `AI_OCR_MODEL`: Provider configuration.
-- `PDF_SERVICE_URL`: URL of the Python PyMuPDF/OCR service (`http://localhost:8000`).
-- `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: Optional S3/MinIO credentials (leave `S3_ENDPOINT` empty to use private local storage).
+- `PDF_SERVICE_URL`: URL of the FastAPI PDF/OCR service (`http://127.0.0.1:8000`).
+- `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`: Optional S3/MinIO credentials (leave `S3_ENDPOINT` empty to use private local storage in `storage/private`).
 
 ## Running Locally
 
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Start PostgreSQL (with `pgvector`) and Redis, or start the full stack with Docker Compose:
-   ```bash
-   docker compose up -d postgres redis minio pdf-service
-   ```
-3. Run Prisma migrations and seed TN Class 12 curriculum:
-   ```bash
-   npx prisma migrate dev
-   npm run db:seed
-   ```
-4. Start the Next.js app and BullMQ worker:
-   ```bash
-   npm run dev
-   npm run worker
-   ```
+```bash
+npm install
+docker compose up -d postgres redis minio
+npm run db:generate
+npm run db:migrate
+npm run db:seed
 
-## Running Full Stack via Docker Compose
+# Start all three services:
+npm run dev:frontend    # http://localhost:3000
+npm run dev:backend     # http://127.0.0.1:8000
+npm run worker          # BullMQ background worker
+```
+
+## Full Stack via Docker Compose
 
 ```bash
 cp .env.example .env
-# Edit .env with your SESSION_SECRET and AI_API_KEY
 docker compose up --build -d
-docker compose exec web npx prisma migrate deploy
-docker compose exec web npm run db:seed
+docker compose exec frontend npm run db:deploy
+docker compose exec frontend npm run db:seed
 ```
 
 ## Verification & Tests
 
 - TypeScript check: `npm run typecheck`
 - ESLint: `npm run lint`
-- Unit & integration tests (Vitest): `npm test`
-- End-to-end tests (Playwright): `npm run test:e2e`
+- Unit tests (Vitest): `npm test`
+- E2E tests (Playwright): `npm run test:e2e`

@@ -42,7 +42,7 @@ services:
     volumes:
       - miniodata:/data
 
-  pdf-service:
+  backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -50,10 +50,10 @@ services:
     ports:
       - "8000:8000"
 
-  web:
+  frontend:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: frontend/Dockerfile
     restart: unless-stopped
     depends_on:
       postgres:
@@ -65,7 +65,7 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/ai_study_companion?schema=public
       REDIS_URL: redis://redis:6379
-      PDF_SERVICE_URL: http://pdf-service:8000
+      PDF_SERVICE_URL: http://backend:8000
       S3_ENDPOINT: http://minio:9000
     ports:
       - "3000:3000"
@@ -73,7 +73,7 @@ services:
   worker:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: frontend/Dockerfile
     command: ["npm", "run", "worker"]
     restart: unless-stopped
     depends_on:
@@ -86,7 +86,7 @@ services:
     environment:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/ai_study_companion?schema=public
       REDIS_URL: redis://redis:6379
-      PDF_SERVICE_URL: http://pdf-service:8000
+      PDF_SERVICE_URL: http://backend:8000
       S3_ENDPOINT: http://minio:9000
 
 volumes:
