@@ -16,7 +16,13 @@ const envSchema = z.object({
   AI_MODEL: z.string().default("gpt-4o-mini"),
   AI_EMBEDDING_MODEL: z.string().default("text-embedding-3-small"),
   AI_OCR_MODEL: z.string().default("gpt-4o-mini"),
-  PDF_SERVICE_URL: z.string().default("http://localhost:8000"),
+  PDF_SERVICE_URL: z
+    .string()
+    .default(
+      process.env.VERCEL
+        ? "https://tamil-medium-12-commerce-2vtw.vercel.app"
+        : "http://localhost:8000"
+    ),
   S3_ENDPOINT: z.string().default(""),
   S3_REGION: z.string().default("us-east-1"),
   S3_BUCKET: z.string().default("ai-study-companion-private"),

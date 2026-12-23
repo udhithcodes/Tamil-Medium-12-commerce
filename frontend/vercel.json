@@ -4,6 +4,9 @@
   "regions": ["bom1"],
   "buildCommand": "npm run build",
   "installCommand": "npm install",
+  "env": {
+    "PDF_SERVICE_URL": "https://tamil-medium-12-commerce-2vtw.vercel.app"
+  },
   "functions": {
     "src/app/api/documents/route.ts": {
       "maxDuration": 60

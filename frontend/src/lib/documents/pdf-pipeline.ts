@@ -187,7 +187,8 @@ async function extractWithPythonService(
   fileName: string
 ): Promise<ExtractedPage[] | null> {
   const env = getEnv();
-  if (!env.PDF_SERVICE_URL) return null;
+  const baseUrl = env.PDF_SERVICE_URL.trim().replace(/\/$/, "");
+  if (!baseUrl) return null;
 
   try {
     const formData = new FormData();
@@ -196,14 +197,15 @@ async function extractWithPythonService(
       new Blob([new Uint8Array(buffer)], { type: "application/pdf" }),
       fileName
     );
-    const res = await fetch(`${env.PDF_SERVICE_URL}/extract`, {
+    const res = await fetch(`${baseUrl}/extract`, {
       method: "POST",
       body: formData,
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(25_000),
     });
     if (!res.ok) return null;
     const data = (await res.json()) as { pages?: ExtractedPage[] };
-    return data.pages ?? null;
+    if (!data.pages || data.pages.length === 0) return null;
+    return data.pages;
   } catch {
     return null;
   }
