@@ -1,17 +1,19 @@
 import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getEnv } from "@/lib/env";
+import { getAppUrl } from "@/lib/url";
 
 export async function GET(req: NextRequest) {
   const env = getEnv();
+  const appUrl = getAppUrl(req);
   const from = req.nextUrl.searchParams.get("from") === "register" ? "/register" : "/login";
 
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
-    return NextResponse.redirect(`${env.APP_URL}${from}?error=google_not_configured`);
+    return NextResponse.redirect(`${appUrl}${from}?error=google_not_configured`);
   }
 
   const state = crypto.randomBytes(16).toString("hex");
-  const redirectUri = `${env.APP_URL}/api/auth/google/callback`;
+  const redirectUri = `${appUrl}/api/auth/google/callback`;
   const params = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID,
     redirect_uri: redirectUri,

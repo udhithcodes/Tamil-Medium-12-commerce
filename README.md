@@ -26,7 +26,7 @@ The repository is divided into two clear sections:
 │   │   └── seed.ts
 │   └── worker/                 # BullMQ + Redis background job worker
 │       └── index.ts
-├── docker-compose.yml          # Runs frontend, backend, worker, postgres, redis, minio
+├── docker-compose.yml          # Runs frontend, backend, worker, redis, minio
 ├── package.json                # Root scripts (dev:frontend, dev:backend, worker, db:*, test)
 ├── .env.example
 └── .gitignore
@@ -34,10 +34,10 @@ The repository is divided into two clear sections:
 
 ## Architecture
 
-- **Frontend (`frontend/`)**: Next.js 15 (App Router), TypeScript (`strict: true`), Tailwind CSS v4, Lucide Icons, `Noto Sans Tamil` + `Plus Jakarta Sans`.
+- **Frontend (`frontend/`)**: Next.js 15 (App Router), TypeScript (`strict: true`), Tailwind CSS v4, Lucide Icons, `Noto Sans Tamil` + `Plus Jakarta Sans`, with its own `package.json`, `package-lock.json`, and `node_modules/`.
 - **Backend (`backend/`)**:
   - **FastAPI PDF & OCR Service**: PyMuPDF + Tesseract OCR (`tam+eng`) on port `8000`.
-  - **Database**: PostgreSQL + `pgvector` + Prisma ORM (`backend/prisma/schema.prisma`).
+  - **Database**: Supabase / Vercel PostgreSQL + `pgvector` + Prisma ORM (`backend/prisma/schema.prisma`, pooled `DATABASE_URL` + `DIRECT_URL`).
   - **Background Worker**: BullMQ + Redis (`backend/worker/index.ts`).
 - **Authentication & Privacy**: Argon2id password hashing, HTTP-only JWT sessions, Google OAuth2 flow, under-18 verifiable parental consent gate, audit logging, and permanent account deletion.
 - **Tamil Support**: Deterministic legacy **Bamini → Unicode Tamil** decoding (`frontend/src/lib/documents/tamil-font.ts`) plus Unicode Tamil chapter boundary detection and printable PDF export.
@@ -47,7 +47,8 @@ The repository is divided into two clear sections:
 
 Copy `.env.example` to `.env` (symlinked into `frontend/.env` for Next.js) and configure:
 
-- `DATABASE_URL`: PostgreSQL connection string (with `pgvector` enabled).
+- `DATABASE_URL`: Supabase/Vercel pooled PostgreSQL URL (port `6543`, `?sslmode=require&pgbouncer=true`).
+- `DIRECT_URL`: Supabase/Vercel direct/session pooler URL (port `5432`, `?sslmode=require`) for Prisma migrations.
 - `REDIS_URL`: Redis connection string for BullMQ.
 - `SESSION_SECRET`: 64-char random hex secret (`openssl rand -hex 32`).
 - `APP_URL`: Public URL of the app (e.g. `http://localhost:3000`).
@@ -60,16 +61,17 @@ Copy `.env.example` to `.env` (symlinked into `frontend/.env` for Next.js) and c
 ## Running Locally
 
 ```bash
+cd frontend
 npm install
-docker compose up -d postgres redis minio
+docker compose -f ../docker-compose.yml up -d redis minio
 npm run db:generate
-npm run db:migrate
+npm run db:deploy
 npm run db:seed
 
 # Start all three services:
-npm run dev:frontend    # http://localhost:3000
-npm run dev:backend     # http://127.0.0.1:8000
-npm run worker          # BullMQ background worker
+npm run dev           # http://localhost:3000
+npm run dev:backend   # http://127.0.0.1:8000
+npm run worker        # BullMQ background worker
 ```
 
 ## Full Stack via Docker Compose

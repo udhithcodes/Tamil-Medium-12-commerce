@@ -1,14 +1,13 @@
 import { z } from "zod";
 
 const envSchema = z.object({
-  DATABASE_URL: z
-    .string()
-    .default("postgresql://postgres:postgres@localhost:5432/ai_study_companion?schema=public"),
-  REDIS_URL: z.string().default("redis://localhost:6379"),
+  DATABASE_URL: z.string().default(""),
+  DIRECT_URL: z.string().default(""),
+  REDIS_URL: z.string().default(""),
   SESSION_SECRET: z
     .string()
     .default("dev-only-insecure-session-secret-change-in-production"),
-  APP_URL: z.string().default("http://localhost:3000"),
+  APP_URL: z.string().default(""),
   GOOGLE_CLIENT_ID: z.string().default(""),
   GOOGLE_CLIENT_SECRET: z.string().default(""),
   AI_PROVIDER: z.enum(["openai", "gemini", "anthropic", "mock"]).default("openai"),

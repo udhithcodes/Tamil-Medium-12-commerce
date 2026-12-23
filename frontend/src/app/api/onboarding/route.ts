@@ -23,7 +23,7 @@ const onboardingSchema = z.object({
   parentEmail: z.string().trim().email().optional(),
 });
 
-export function calculateAge(dob: Date, now: Date = new Date()): number {
+function calculateAge(dob: Date, now: Date = new Date()): number {
   let age = now.getFullYear() - dob.getFullYear();
   const monthDiff = now.getMonth() - dob.getMonth();
   if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < dob.getDate())) {

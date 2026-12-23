@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getEnv } from "@/lib/env";
+import { getAppUrl } from "@/lib/url";
 import { attachSessionCookie, signSessionToken } from "@/lib/auth/session";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function GET(req: NextRequest) {
   const env = getEnv();
+  const appUrl = getAppUrl(req);
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
-    return NextResponse.redirect(`${env.APP_URL}/login?error=google_not_configured`);
+    return NextResponse.redirect(`${appUrl}/login?error=google_not_configured`);
   }
 
   const code = req.nextUrl.searchParams.get("code");
@@ -15,7 +17,7 @@ export async function GET(req: NextRequest) {
   const expectedState = req.cookies.get("asc_oauth_state")?.value;
 
   if (!code || !state || !expectedState || state !== expectedState) {
-    return NextResponse.redirect(`${env.APP_URL}/login?error=oauth_state_mismatch`);
+    return NextResponse.redirect(`${appUrl}/login?error=oauth_state_mismatch`);
   }
 
   const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
@@ -25,25 +27,25 @@ export async function GET(req: NextRequest) {
       code,
       client_id: env.GOOGLE_CLIENT_ID,
       client_secret: env.GOOGLE_CLIENT_SECRET,
-      redirect_uri: `${env.APP_URL}/api/auth/google/callback`,
+      redirect_uri: `${appUrl}/api/auth/google/callback`,
       grant_type: "authorization_code",
     }),
   });
 
   if (!tokenRes.ok) {
-    return NextResponse.redirect(`${env.APP_URL}/login?error=oauth_token_failed`);
+    return NextResponse.redirect(`${appUrl}/login?error=oauth_token_failed`);
   }
 
   const tokens = (await tokenRes.json()) as { access_token?: string };
   if (!tokens.access_token) {
-    return NextResponse.redirect(`${env.APP_URL}/login?error=oauth_no_token`);
+    return NextResponse.redirect(`${appUrl}/login?error=oauth_no_token`);
   }
 
   const userInfoRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
     headers: { Authorization: `Bearer ${tokens.access_token}` },
   });
   if (!userInfoRes.ok) {
-    return NextResponse.redirect(`${env.APP_URL}/login?error=oauth_userinfo_failed`);
+    return NextResponse.redirect(`${appUrl}/login?error=oauth_userinfo_failed`);
   }
 
   const profile = (await userInfoRes.json()) as {
@@ -96,7 +98,7 @@ export async function GET(req: NextRequest) {
   });
 
   const destination = profileRecord?.onboardingCompleted ? "/dashboard" : "/onboarding";
-  const res = NextResponse.redirect(`${env.APP_URL}${destination}`);
+  const res = NextResponse.redirect(`${appUrl}${destination}`);
   attachSessionCookie(res, sessionToken);
   res.cookies.delete("asc_oauth_state");
   return res;
