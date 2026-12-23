@@ -20,13 +20,13 @@ import {
   Target,
 } from "lucide-react";
 
-const SUBJECTS = [
-  { name: "Tamil", ta: "தமிழ்", desc: "Ilakkanam, literary analysis, Sangam & prose mastery" },
-  { name: "English", ta: "ஆங்கிலம்", desc: "Tenses, grammar rules, comprehension & writing skills" },
-  { name: "Commerce", ta: "வணிகவியல்", desc: "Management principles, SEBI, financial markets & differences" },
-  { name: "Accountancy", ta: "கணக்குப்பதிவியல்", desc: "Journal entries, ledgers, trial balance & solved numericals" },
-  { name: "History", ta: "வரலாறு", desc: "Timelines, key personalities, causes & structured 5-mark answers" },
-  { name: "Mathematics", ta: "கணிதம்", desc: "Formula library, step-by-step proofs & shortcut techniques" },
+const COMMERCE_UNITS = [
+  { name: "Management Process", ta: "மேலாண்மைச் செயல்முறை", desc: "Principles, functions, MBO & MBE (Chapters 1–3)" },
+  { name: "Financial Markets & SEBI", ta: "நிதிச் சந்தைகள் & SEBI", desc: "Capital market, money market, stock exchange & SEBI (Chapters 4–8)" },
+  { name: "Human Resource Management", ta: "மனித வள மேலாண்மை", desc: "HRM basics, recruitment, selection & training (Chapters 9–12)" },
+  { name: "Marketing & Consumer Protection", ta: "சந்தையிடுகை & நுகர்வோர் பாதுகாப்பு", desc: "Marketing mix, modern trends, consumerism & rights (Chapters 13–18)" },
+  { name: "Business Environment & Law", ta: "வணிகச் சூழல் & சட்டங்கள்", desc: "LPG, Sale of Goods Act 1930 & Negotiable Instruments (Chapters 19–22)" },
+  { name: "Entrepreneurship & Company Law", ta: "தொழில்முனைவு & நிறுமச் சட்டம்", desc: "Entrepreneurs, govt schemes, Companies Act & Secretary (Chapters 23–28)" },
 ];
 
 const FAQS = [
@@ -234,9 +234,9 @@ export default function LandingPage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col items-start justify-between gap-4 md:flex-row md:items-end">
               <div>
-                <h2 className="text-3xl font-bold tracking-tight">Subject-Specific AI Engines</h2>
+                <h2 className="text-3xl font-bold tracking-tight">Class 12 Commerce Coverage</h2>
                 <p className="mt-2 text-[var(--muted-foreground)]">
-                  Tailored prompts and formats for TN State Board Class 12 — extensible to any board or course.
+                  Dedicated exclusively to Tamil Nadu State Board Class 12 Commerce (வணிகவியல்) — all 28 chapters.
                 </p>
               </div>
               <div className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-sm">
@@ -246,13 +246,13 @@ export default function LandingPage() {
             </div>
 
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {SUBJECTS.map((s) => (
+              {COMMERCE_UNITS.map((s) => (
                 <Card key={s.name}>
                   <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <CardTitle>{s.name}</CardTitle>
-                      <Badge variant="outline" className="tamil-text">{s.ta}</Badge>
                     </div>
+                    <Badge variant="outline" className="w-fit tamil-text">{s.ta}</Badge>
                   </CardHeader>
                   <CardContent className="text-sm text-[var(--muted-foreground)]">
                     {s.desc}

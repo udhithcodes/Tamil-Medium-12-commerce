@@ -30,7 +30,7 @@ export function Navbar({ user, lang = "en", onToggleLang }: NavbarProps) {
           <div className="flex flex-col leading-none">
             <span className="text-base font-bold">AI Study Companion</span>
             <span className="text-[11px] font-medium text-[var(--muted-foreground)] tamil-text">
-              {lang === "ta" ? "ஸ்மார்ட் தேர்வுத் துணை" : "TN Class 12 & Beyond"}
+              {lang === "ta" ? "வகுப்பு 12 வணிகவியல்" : "TN Class 12 Commerce"}
             </span>
           </div>
         </Link>
