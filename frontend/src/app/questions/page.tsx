@@ -1,18 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Sparkles, Bookmark, Flag, Printer, Wrench } from "lucide-react";
+import { Sparkles, Bookmark, Flag, Printer, Wrench, Layers, CheckCircle2 } from "lucide-react";
 
 interface SubjectOption {
   id: string;
   name: string;
   engineType: string;
-  units: Array<{ id: string; title: string }>;
+  units: Array<{
+    id: string;
+    title: string;
+    chapters: Array<{ id: string; chapterNumber: number; title: string }>;
+  }>;
+}
+
+interface DocumentOption {
+  id: string;
+  title: string;
+  status: string;
 }
 
 interface QuestionItem {
@@ -28,47 +39,152 @@ interface QuestionItem {
   explanation: string;
   markingPoints: string[];
   importanceNote: string | null;
-  subject: { name: string };
-  sources: Array<{ pageNumber: number | null; document: { title: string } }>;
+  subject: { id: string; name: string };
+  chapter?: {
+    id: string;
+    chapterNumber: number;
+    title: string;
+    startPage: number | null;
+    endPage: number | null;
+  } | null;
+  sources: Array<{ pageNumber: number | null; document: { id: string; title: string } }>;
 }
 
-export default function QuestionsPage() {
+const CATEGORY_TABS = [
+  { key: "ALL", label: "All Questions" },
+  { key: "ONE_MARK", label: "1-Mark MCQs" },
+  { key: "TWO_MARK", label: "2-Mark Short" },
+  { key: "THREE_MARK", label: "3-Mark Structured" },
+  { key: "FIVE_MARK", label: "5-Mark Long" },
+] as const;
+
+function QuestionsContent() {
+  const searchParams = useSearchParams();
+
   const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [documents, setDocuments] = useState<DocumentOption[]>([]);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({
+    ALL: 0,
+    ONE_MARK: 0,
+    TWO_MARK: 0,
+    THREE_MARK: 0,
+    FIVE_MARK: 0,
+  });
+
+  // View filters
+  const [activeTab, setActiveTab] = useState<string>(
+    searchParams.get("category") ?? "ONE_MARK"
+  );
+  const [filterDocId, setFilterDocId] = useState<string>(
+    searchParams.get("documentId") ?? ""
+  );
+  const [filterChapterId, setFilterChapterId] = useState<string>(
+    searchParams.get("chapterId") ?? ""
+  );
+  const [groupByChapter, setGroupByChapter] = useState(true);
+  const [availableChapters, setAvailableChapters] = useState<
+    Array<{ id: string; chapterNumber: number; title: string; startPage: number | null; endPage: number | null }>
+  >([]);
+
+  // AI Generator state
   const [subjectId, setSubjectId] = useState("");
   const [unitId, setUnitId] = useState("");
   const [category, setCategory] = useState("ONE_MARK");
   const [count, setCount] = useState(5);
   const [difficulty, setDifficulty] = useState("MEDIUM");
-  const [outputLanguage, setOutputLanguage] = useState("ENGLISH");
+  const [outputLanguage, setOutputLanguage] = useState("TAMIL");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Subject-specific AI tool state
-  const [toolMode, setToolMode] = useState("grammar");
+  const [toolMode, setToolMode] = useState("differences");
   const [toolPrompt, setToolPrompt] = useState("");
   const [toolResult, setToolResult] = useState<string | null>(null);
   const [toolLoading, setToolLoading] = useState(false);
 
-  async function loadData() {
-    const [sRes, qRes] = await Promise.all([
+  async function loadMeta() {
+    const [sRes, dRes] = await Promise.all([
       fetch("/api/subjects"),
-      fetch("/api/questions"),
+      fetch("/api/documents"),
     ]);
     const sData = await sRes.json();
-    const qData = await qRes.json();
+    const dData = await dRes.json();
     const subs: SubjectOption[] = sData.subjects ?? [];
     setSubjects(subs);
     if (!subjectId && subs[0]) setSubjectId(subs[0].id);
-    setQuestions(qData.questions ?? []);
+    const docs: DocumentOption[] = dData.documents ?? [];
+    setDocuments(docs);
+    if (!filterDocId && docs[0]) {
+      setFilterDocId(docs[0].id);
+    }
+  }
+
+  async function loadChaptersForDoc(docId: string) {
+    if (!docId) {
+      setAvailableChapters([]);
+      return;
+    }
+    const res = await fetch(`/api/documents/${docId}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    setAvailableChapters(data.document?.chapters ?? []);
+  }
+
+  async function loadQuestions() {
+    const params = new URLSearchParams();
+    params.set("limit", "500");
+    if (filterDocId) params.set("documentId", filterDocId);
+    if (filterChapterId) params.set("chapterId", filterChapterId);
+    if (activeTab !== "ALL") params.set("category", activeTab);
+
+    const res = await fetch(`/api/questions?${params.toString()}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    setQuestions(data.questions ?? []);
+    if (data.counts) setCounts(data.counts);
   }
 
   useEffect(() => {
-    void loadData();
+    void loadMeta();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    void loadChaptersForDoc(filterDocId);
+  }, [filterDocId]);
+
+  useEffect(() => {
+    void loadQuestions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, filterDocId, filterChapterId]);
+
   const activeSubject = subjects.find((s) => s.id === subjectId);
+
+  const groupedQuestions = useMemo(() => {
+    if (!groupByChapter) return [{ label: "", items: questions }];
+    const map = new Map<string, { sort: number; items: QuestionItem[] }>();
+    for (const q of questions) {
+      const key = q.chapter
+        ? `Chapter ${q.chapter.chapterNumber} (p.${q.chapter.startPage ?? "?"}–${q.chapter.endPage ?? "?"}): ${q.chapter.title}`
+        : q.subject.name;
+      const sort = q.chapter?.chapterNumber ?? 999;
+      const existing = map.get(key) ?? { sort, items: [] };
+      existing.items.push(q);
+      map.set(key, existing);
+    }
+    return Array.from(map.entries())
+      .sort((a, b) => a[1].sort - b[1].sort)
+      .map(([label, val]) => ({ label, items: val.items }));
+  }, [questions, groupByChapter]);
+
+  const exportUrl = useMemo(() => {
+    const p = new URLSearchParams();
+    if (filterDocId) p.set("documentId", filterDocId);
+    if (filterChapterId) p.set("chapterId", filterChapterId);
+    if (activeTab !== "ALL") p.set("category", activeTab);
+    return `/api/questions/export?${p.toString()}`;
+  }, [filterDocId, filterChapterId, activeTab]);
 
   async function handleGenerate(e: React.FormEvent) {
     e.preventDefault();
@@ -92,7 +208,8 @@ export default function QuestionsPage() {
         setError(data.error ?? "Generation failed");
         return;
       }
-      await loadData();
+      setActiveTab(category);
+      await loadQuestions();
     } catch {
       setError("Network error while generating questions");
     } finally {
@@ -117,11 +234,7 @@ export default function QuestionsPage() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) {
-        setToolResult(`Error: ${data.error ?? "Failed"}`);
-      } else {
-        setToolResult(data.content);
-      }
+      setToolResult(res.ok ? data.content : `Error: ${data.error ?? "Failed"}`);
     } finally {
       setToolLoading(false);
     }
@@ -149,29 +262,217 @@ export default function QuestionsPage() {
   return (
     <AppShell
       title="AI Question Bank & Subject Engines"
-      subtitle="Generate 1, 2, 3 & 5-mark questions grounded in your PDFs with source page references"
+      subtitle="Browse 1-mark MCQs, 2-mark, 3-mark, and 5-mark questions separately by chapter"
     >
       <div className="space-y-6">
-        {/* Question Generator */}
+        {/* Separated Category Tabs + Document/Chapter Filters */}
         <Card>
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <CardTitle>Generate Important Questions</CardTitle>
+                <CardTitle>Question Bank by Mark Category & Chapter</CardTitle>
                 <CardDescription>
-                  Importance is estimated from syllabus & uploaded material coverage (never guaranteed).
+                  Switch tabs to view all unit MCQs, 2-mark, 3-mark, and 5-mark questions separately.
                 </CardDescription>
               </div>
-              <a
-                href={`/api/questions/export${subjectId ? `?subjectId=${subjectId}` : ""}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
+              <a href={exportUrl} target="_blank" rel="noopener noreferrer">
                 <Button variant="outline" size="sm" className="gap-1.5">
-                  <Printer className="h-4 w-4" /> Export PDF (Tamil Ready)
+                  <Printer className="h-4 w-4" /> Export This View (PDF)
                 </Button>
               </a>
             </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {CATEGORY_TABS.map((tab) => {
+                const isActive = activeTab === tab.key;
+                const tabCount = counts[tab.key] ?? 0;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-medium transition-colors cursor-pointer ${
+                      isActive
+                        ? "border-[var(--primary)] bg-[var(--primary)] text-white"
+                        : "border-[var(--border)] bg-[var(--card)] hover:bg-[var(--muted)]"
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-xs ${
+                        isActive ? "bg-white/20 text-white" : "bg-[var(--muted)] text-[var(--foreground)]"
+                      }`}
+                    >
+                      {tabCount}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="min-w-0">
+                <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
+                  Document / Study Material
+                </label>
+                <Select
+                  value={filterDocId}
+                  onChange={(e) => {
+                    setFilterDocId(e.target.value);
+                    setFilterChapterId("");
+                  }}
+                >
+                  <option value="">All Documents</option>
+                  {documents.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="min-w-0">
+                <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
+                  Chapter Filter
+                </label>
+                <Select
+                  value={filterChapterId}
+                  onChange={(e) => setFilterChapterId(e.target.value)}
+                >
+                  <option value="">All Chapters ({availableChapters.length})</option>
+                  {availableChapters.map((ch) => (
+                    <option key={ch.id} value={ch.id}>
+                      Ch {ch.chapterNumber} (p.{ch.startPage ?? "?"}–{ch.endPage ?? "?"}): {ch.title}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              <div className="flex items-end">
+                <Button
+                  type="button"
+                  variant={groupByChapter ? "primary" : "outline"}
+                  className="w-full gap-2"
+                  onClick={() => setGroupByChapter((v) => !v)}
+                >
+                  <Layers className="h-4 w-4" />
+                  {groupByChapter ? "Grouped by Chapter" : "Flat List View"}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Separated Question List */}
+        <div className="space-y-6">
+          {questions.length === 0 ? (
+            <Card>
+              <CardContent className="py-10 text-center text-sm text-[var(--muted-foreground)]">
+                No questions found for this category/chapter yet. Go to{" "}
+                <strong>PDF Library</strong> and click <strong>Extract Questions</strong>, or generate new ones below.
+              </CardContent>
+            </Card>
+          ) : (
+            groupedQuestions.map((group) => (
+              <section key={group.label || "flat"} className="space-y-3">
+                {group.label && (
+                  <div className="flex items-center justify-between border-b border-[var(--border)] pb-2">
+                    <h2 className="text-base font-bold text-[var(--primary)] tamil-text">
+                      {group.label}
+                    </h2>
+                    <Badge variant="outline">{group.items.length} question(s)</Badge>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  {group.items.map((q, idx) => (
+                    <Card key={q.id}>
+                      <CardContent className="space-y-3 p-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-bold text-[var(--muted-foreground)]">
+                              Q{idx + 1}
+                            </span>
+                            <Badge>{q.marks} Mark{q.marks > 1 ? "s" : ""}</Badge>
+                            <Badge variant="outline">{q.type}</Badge>
+                            <Badge variant="outline">{q.language}</Badge>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => toggleBookmark(q.id)}
+                              aria-label="Bookmark question"
+                            >
+                              <Bookmark className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => reportQuestion(q.id)}
+                              aria-label="Report wrong question"
+                            >
+                              <Flag className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+
+                        <p className="font-semibold tamil-text">{q.questionText}</p>
+
+                        {Array.isArray(q.options) && q.options.length > 0 && (
+                          <ul className="grid gap-1.5 sm:grid-cols-2 text-sm">
+                            {q.options.map((opt, oIdx) => {
+                              const isCorrectOpt =
+                                q.correctAnswer.trim() === opt.trim() ||
+                                (q.correctAnswer.length > 3 &&
+                                  opt.trim().startsWith(q.correctAnswer.trim().slice(0, 6)) &&
+                                  /^[அஆஇஈ]\s*\)/.test(q.correctAnswer.trim()));
+                              return (
+                                <li
+                                  key={oIdx}
+                                  className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 tamil-text ${
+                                    isCorrectOpt
+                                      ? "border-emerald-500/60 bg-emerald-500/10 font-semibold text-emerald-800 dark:text-emerald-300"
+                                      : "border-[var(--border)]"
+                                  }`}
+                                >
+                                  <span>{opt}</span>
+                                  {isCorrectOpt && (
+                                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                  )}
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+
+                        <div className="rounded-lg bg-[var(--muted)]/50 p-3 text-sm space-y-1 tamil-text">
+                          <p className="whitespace-pre-wrap">
+                            <strong>Answer:</strong> {q.correctAnswer}
+                          </p>
+                          <p className="text-xs text-[var(--muted-foreground)]">
+                            {q.sources[0]
+                              ? `Source: ${q.sources[0].document.title} (Page ${q.sources[0].pageNumber ?? "N/A"})`
+                              : q.explanation}
+                          </p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              </section>
+            ))
+          )}
+        </div>
+
+        {/* AI Question Generator */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Generate More Questions with AI</CardTitle>
+            <CardDescription>
+              Importance is estimated from syllabus & uploaded material coverage (never guaranteed).
+            </CardDescription>
           </CardHeader>
           <CardContent>
             {error && (
@@ -198,7 +499,6 @@ export default function QuestionsPage() {
                   ))}
                 </Select>
               </div>
-
               <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
                   Unit
@@ -212,7 +512,6 @@ export default function QuestionsPage() {
                   ))}
                 </Select>
               </div>
-
               <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
                   Mark Category
@@ -224,7 +523,6 @@ export default function QuestionsPage() {
                   <option value="FIVE_MARK">5 Marks (Long / Numerical)</option>
                 </Select>
               </div>
-
               <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
                   Difficulty
@@ -235,7 +533,6 @@ export default function QuestionsPage() {
                   <option value="HARD">Hard</option>
                 </Select>
               </div>
-
               <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
                   Output Language
@@ -246,7 +543,6 @@ export default function QuestionsPage() {
                   <option value="BILINGUAL">Bilingual</option>
                 </Select>
               </div>
-
               <div className="min-w-0">
                 <label className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]">
                   Questions Count
@@ -275,21 +571,18 @@ export default function QuestionsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Wrench className="h-5 w-5 text-[var(--primary)]" />
-              Subject-Specific AI Engine ({activeSubject?.engineType ?? "GENERAL"})
+              Commerce AI Engine (வணிகவியல்)
             </CardTitle>
             <CardDescription>
-              Run specialized workflows: Accountancy journals/ledgers, Maths formulas/steps, Tamil/English grammar, Commerce differences, History timelines.
+              Specialized Class 12 Commerce workflows: tabular differences, management theories, definitions, and 5-mark structured answers.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <form onSubmit={handleSubjectTool} className="grid gap-3 sm:grid-cols-4">
               <Select value={toolMode} onChange={(e) => setToolMode(e.target.value)}>
-                <option value="grammar">Grammar / Rules</option>
-                <option value="formula">Formulas & Concepts</option>
-                <option value="journal">Accountancy Journal / Ledger</option>
-                <option value="differences">Tabular Differences</option>
-                <option value="timeline">History Timeline</option>
-                <option value="step_by_step">Step-by-Step Solution</option>
+                <option value="differences">Tabular Differences (வேறுபாடுகள்)</option>
+                <option value="theories">Management Theories & Concepts</option>
+                <option value="structured">5-Mark Structured Answer (பெருவினா)</option>
               </Select>
               <Input
                 className="sm:col-span-2"
@@ -308,88 +601,15 @@ export default function QuestionsPage() {
             )}
           </CardContent>
         </Card>
-
-        {/* Question Bank List */}
-        <div className="space-y-4">
-          {questions.length === 0 ? (
-            <Card>
-              <CardContent className="py-10 text-center text-sm text-[var(--muted-foreground)]">
-                No questions generated yet. Use the generator above to build your question bank.
-              </CardContent>
-            </Card>
-          ) : (
-            questions.map((q) => (
-              <Card key={q.id}>
-                <CardContent className="space-y-3 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge>{q.marks} Mark{q.marks > 1 ? "s" : ""}</Badge>
-                      <Badge variant="outline">{q.subject.name}</Badge>
-                      <Badge variant="outline">{q.type}</Badge>
-                      <Badge variant="outline">{q.language}</Badge>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => toggleBookmark(q.id)}
-                        aria-label="Bookmark question"
-                      >
-                        <Bookmark className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => reportQuestion(q.id)}
-                        aria-label="Report wrong question"
-                      >
-                        <Flag className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-
-                  <p className="font-semibold tamil-text">{q.questionText}</p>
-
-                  {Array.isArray(q.options) && q.options.length > 0 && (
-                    <ul className="grid gap-1.5 sm:grid-cols-2 text-sm">
-                      {q.options.map((opt, idx) => (
-                        <li key={idx} className="rounded-md border border-[var(--border)] px-3 py-1.5 tamil-text">
-                          {opt}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-
-                  <div className="rounded-lg bg-[var(--muted)]/50 p-3 text-sm space-y-1 tamil-text">
-                    <p>
-                      <strong>Answer:</strong> {q.correctAnswer}
-                    </p>
-                    <p className="text-[var(--muted-foreground)]">
-                      <strong>Explanation:</strong> {q.explanation}
-                    </p>
-                    {q.markingPoints.length > 0 && (
-                      <ul className="list-disc pl-5 text-xs text-[var(--muted-foreground)]">
-                        {q.markingPoints.map((pt, i) => (
-                          <li key={i}>{pt}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
-                    <span>
-                      {q.sources[0]
-                        ? `Source: ${q.sources[0].document.title} (Page ${q.sources[0].pageNumber ?? "N/A"})`
-                        : "Source: Syllabus Practice"}
-                    </span>
-                    {q.importanceNote && <span>{q.importanceNote}</span>}
-                  </div>
-                </CardContent>
-              </Card>
-            ))
-          )}
-        </div>
       </div>
     </AppShell>
+  );
+}
+
+export default function QuestionsPage() {
+  return (
+    <Suspense fallback={<AppShell title="Questions"><p className="text-sm">Loading...</p></AppShell>}>
+      <QuestionsContent />
+    </Suspense>
   );
 }

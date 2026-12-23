@@ -6,7 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Upload, RefreshCw, Trash2, ExternalLink, Edit3, ChevronDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { Upload, RefreshCw, Trash2, ExternalLink, Edit3, ChevronDown, ChevronRight, ListChecks } from "lucide-react";
 
 interface DocItem {
   id: string;
@@ -68,6 +69,26 @@ export default function DocumentsPage() {
   } | null>(null);
   const [expandedChapterId, setExpandedChapterId] = useState<string | null>(null);
   const [renameTitle, setRenameTitle] = useState("");
+  const [extractingId, setExtractingId] = useState<string | null>(null);
+  const [extractMsg, setExtractMsg] = useState<string | null>(null);
+
+  async function handleExtractQuestions(docId: string) {
+    setExtractingId(docId);
+    setExtractMsg(null);
+    try {
+      const res = await fetch(`/api/documents/${docId}/extract-questions`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        setExtractMsg(`Extraction failed: ${data.error ?? "Unknown error"}`);
+      } else {
+        setExtractMsg(
+          `Extracted ${data.inserted} questions (1M: ${data.byCategory.ONE_MARK}, 2M: ${data.byCategory.TWO_MARK}, 3M: ${data.byCategory.THREE_MARK}, 5M: ${data.byCategory.FIVE_MARK}). Open Questions & AI Tools to browse them separately!`
+        );
+      }
+    } finally {
+      setExtractingId(null);
+    }
+  }
 
   async function loadAll() {
     const [docsRes, subjRes] = await Promise.all([
@@ -285,15 +306,29 @@ export default function DocumentsPage() {
                               </Badge>
                             )}
                           </button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => handleRenameChapter(ch.id)}
-                            disabled={!renameTitle.trim()}
-                            className="gap-1.5"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" /> Apply Rename
-                          </Button>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link href={`/questions?documentId=${selectedDocChapters.docId}&chapterId=${ch.id}&category=ONE_MARK`}>
+                              <Button size="sm" variant="outline">1M MCQs</Button>
+                            </Link>
+                            <Link href={`/questions?documentId=${selectedDocChapters.docId}&chapterId=${ch.id}&category=TWO_MARK`}>
+                              <Button size="sm" variant="outline">2M</Button>
+                            </Link>
+                            <Link href={`/questions?documentId=${selectedDocChapters.docId}&chapterId=${ch.id}&category=THREE_MARK`}>
+                              <Button size="sm" variant="outline">3M</Button>
+                            </Link>
+                            <Link href={`/questions?documentId=${selectedDocChapters.docId}&chapterId=${ch.id}&category=FIVE_MARK`}>
+                              <Button size="sm" variant="outline">5M</Button>
+                            </Link>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleRenameChapter(ch.id)}
+                              disabled={!renameTitle.trim()}
+                              className="gap-1.5"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" /> Rename
+                            </Button>
+                          </div>
                         </div>
 
                         {expanded && (ch.chunks?.length ?? 0) > 0 && (
@@ -323,6 +358,12 @@ export default function DocumentsPage() {
               )}
             </CardContent>
           </Card>
+        )}
+
+        {extractMsg && (
+          <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-700 dark:text-emerald-400">
+            {extractMsg}
+          </div>
         )}
 
         <div className="grid gap-4">
@@ -365,6 +406,17 @@ export default function DocumentsPage() {
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {doc.status === "READY" && (
+                      <Button
+                        size="sm"
+                        onClick={() => handleExtractQuestions(doc.id)}
+                        disabled={extractingId === doc.id}
+                        className="gap-1.5"
+                      >
+                        <ListChecks className="h-3.5 w-3.5" />
+                        {extractingId === doc.id ? "Extracting..." : "Extract 1/2/3/5M Questions"}
+                      </Button>
+                    )}
                     <Button size="sm" variant="outline" onClick={() => openChapters(doc.id)}>
                       Chapters & Chunks
                     </Button>
