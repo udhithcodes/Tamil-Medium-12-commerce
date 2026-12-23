@@ -1,0 +1,56 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+build/
+next-env.d.ts
+.vercel/
+
+# TypeScript build cache
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.crt
+*.csr
+*credentials*.json
+*secret*.json
+service-account*.json
+firebase-adminsdk*.json
+
+# Local Databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Private Uploads / Storage & Logs
+storage/
+uploads/
+*.log
+npm-debug.log*
+
+# Testing
+coverage/
+playwright-report/
+test-results/
+
+# Python
+backend/__pycache__/
+backend/.venv/
+backend/venv/
+*.py[cod]
+
+# OS / Editor
+.DS_Store
+.vscode/settings.json
