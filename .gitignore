@@ -35,8 +35,8 @@ firebase-adminsdk*.json
 *.db
 
 # Private Uploads / Storage & Logs
-storage/
-uploads/
+/storage/
+/uploads/
 *.log
 npm-debug.log*
 
