@@ -13,7 +13,7 @@ const createQuizSchema = z.object({
   isUnitExam: z.boolean().default(false),
   questionIds: z.array(z.string()).optional(),
   category: z.nativeEnum(QuestionCategory).optional(),
-  questionCount: z.coerce.number().int().min(1).max(50).default(10),
+  questionCount: z.coerce.number().int().min(1).max(500).optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -83,8 +83,10 @@ export async function POST(req: NextRequest) {
         ? { id: { in: data.questionIds } }
         : {}),
     },
-    take: data.questionIds?.length ? data.questionIds.length : data.questionCount,
-    orderBy: { createdAt: "desc" },
+    take: data.questionIds?.length
+      ? data.questionIds.length
+      : (data.questionCount ?? 500),
+    orderBy: [{ chapter: { chapterNumber: "asc" } }, { marks: "asc" }, { createdAt: "asc" }],
   });
 
   if (questions.length === 0) {
