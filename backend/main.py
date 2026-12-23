@@ -1,7 +1,30 @@
-from fastapi import FastAPI, File, HTTPException, UploadFile
 import io
+import os
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI(title="AI Study Companion PDF & OCR Service", version="1.0.0")
+
+DEFAULT_ORIGINS = [
+    "https://tamil-medium-12-commerce-igsw1byi0-udhith1.vercel.app",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+extra_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=list(dict.fromkeys(DEFAULT_ORIGINS + extra_origins)),
+    allow_origin_regex=r"^https://tamil-medium-12-commerce(-[a-z0-9-]+)?\.vercel\.app$",
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/health")
